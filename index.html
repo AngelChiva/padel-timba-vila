@@ -1355,11 +1355,21 @@ async function cerrarJornada(){
   // jugadores activos que no jugaron esta jornada -> 0 puntos, sin cambios de pista
   const ausentes = jugadoresActivos().map(j=>j.id).filter(id => !idsQueJugaron.has(id));
 
-  // Firma exacta de ESTA jornada (fecha + sorteo). Dentro de la transacción se
-  // compara contra el dato recién leído de Firestore: si otro intento (doble
-  // clic, reintento de red...) ya cerró esta misma jornada mientras tanto, NO
-  // se vuelve a añadir al historial, así nunca se duplica.
-  const firmaJornada = JSON.stringify({ fecha: jor.fecha, pistas: jor.pistas });
+  // Fecha de ESTA jornada, tal y como la vio el admin al pulsar "Cerrar".
+  // Dentro de la transacción se compara solo la FECHA (y si ya está en el
+  // historial) contra el dato recién leído de Firestore: si otro intento
+  // (doble clic, reintento de red...) ya cerró esta misma jornada mientras
+  // tanto, no se vuelve a añadir al historial, así nunca se duplica.
+  //
+  // OJO: antes se comparaba también el contenido de "pistas" (vía
+  // JSON.stringify). Eso podía dar un falso positivo si la copia local del
+  // navegador (caché de Firestore) difería del servidor en algo tan tonto
+  // como el orden de las claves, bloqueando el cierre aunque NO se hubiera
+  // cerrado de verdad. Por eso ahora solo se compara la fecha, y el dato que
+  // se guarda en el historial es siempre "est.jornadaActual.pistas" (el
+  // fresco del servidor), nunca la copia local, para que el guardado sea
+  // correcto aunque el navegador tuviera algo desactualizado.
+  const firmaJornada = jor.fecha;
 
   const btnCerrar = document.getElementById('btnCerrarJornada');
   const btnGuardar = document.getElementById('btnGuardarResultados');
@@ -1368,16 +1378,16 @@ async function cerrarJornada(){
 
   let yaEstabaCerrada = false;
   const ok = await guardarEstado(est => {
-    const firmaActual = JSON.stringify({ fecha: est.jornadaActual.fecha, pistas: est.jornadaActual.pistas });
+    const fechaActualDistinta = est.jornadaActual.fecha !== firmaJornada;
     const fechaYaEnHistorial = jor.fecha && est.historial.some(h => h.fecha === jor.fecha);
-    if (firmaActual !== firmaJornada || fechaYaEnHistorial){
+    if (fechaActualDistinta || fechaYaEnHistorial){
       // Ya se cerró esta misma jornada por otro intento en curso: no la dupliquemos.
       yaEstabaCerrada = true;
       return est;
     }
     est.historial.push({
       fecha: jor.fecha,
-      pistas: jor.pistas,
+      pistas: est.jornadaActual.pistas,
       resultados,
       puntos,
       ausentes
