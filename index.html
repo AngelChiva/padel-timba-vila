@@ -501,7 +501,7 @@ function nombreJugador(id){
 }
 
 function jugadoresActivos(){
-  return estado.jugadores.filter(j => j.activo);
+  return estado.jugadores.filter(j => j.activo && !j.invitado);
 }
 
 // Avatar (foto o inicial) de un jugador, a un tamaño de píxeles dado.
@@ -854,7 +854,7 @@ function renderLiga(){
       jornadasJugadas[id] += 1;
     });
   });
-  const filas = estado.jugadores
+  const filas = estado.jugadores.filter(j => !j.invitado)
     .map(j => ({ id:j.id, nombre:j.nombre, pts: puntos[j.id]||0, jugadas: jornadasJugadas[j.id]||0 }))
     .sort((a,b) => b.pts - a.pts || a.nombre.localeCompare(b.nombre));
 
@@ -1347,6 +1347,8 @@ async function cerrarJornada(){
   const nuevaPistaPorJugador = {};
 
   idsQueJugaron.forEach(id => {
+    const jInv = estado.jugadores.find(x => x.id === id);
+    if (jInv && jInv.invitado) return; // los invitados no puntúan ni entran en la liga
     const pistaFinal = resultados[id];
     puntos[id] = n - (pistaFinal - 1);
     nuevaPistaPorJugador[id] = pistaFinal;
@@ -1423,7 +1425,7 @@ async function cerrarJornada(){
 // ---- JUGADORES --------------------------------------------------------------
 function renderJugadores(){
   const apuntadosSet = new Set(listaApuntadosAbierta());
-  const activos = estado.jugadores.filter(j=>j.activo).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const activos = estado.jugadores.filter(j=>j.activo && !j.invitado).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   document.getElementById('numJugadoresTotal').textContent = activos.length;
   document.getElementById('listaJugadoresTodos').innerHTML = activos.map(j => {
     const apuntado = apuntadosSet.has(j.id);
@@ -1488,6 +1490,7 @@ function renderPanelAdmin(){
 
     <div class="card">
       <h3>Sorteo de la próxima jornada</h3>
+      <div style="margin:0 0 10px;"><button class="secundario pequeno" id="btnAnadirInvitado">+ Añadir invitado</button> <span class="muted">(juegan en la última pista y no puntúan)</span></div>
       <p class="muted">Apuntados: ${(jor.apuntados||[]).length} · Pistas configuradas: ${estado.numPistas} (capacidad ${capacidad})</p>
       ${jor.sorteoHecho
         ? `<p class="muted">Sorteo ya realizado para esta jornada.</p>`
@@ -1620,6 +1623,21 @@ function renderPanelAdmin(){
     if (ok) mostrarAviso('Horario guardado.', 'ok');
   };
 
+  document.getElementById('btnAnadirInvitado').onclick = async () => {
+    await guardarEstado(est => {
+      const jr = est.jornadaActual;
+      if (!est.proximaJornada) est.proximaJornada = { apuntados: [] };
+      const destino = !jr.sorteoHecho ? jr : est.proximaJornada;
+      destino.apuntados = destino.apuntados || [];
+      const nInv = destino.apuntados.filter(id => { const x = est.jugadores.find(y => y.id === id); return x && x.invitado; }).length + 1;
+      const nuevoId = 'j' + est.siguienteIdJugador;
+      est.siguienteIdJugador = est.siguienteIdJugador + 1;
+      est.jugadores.push({ id: nuevoId, nombre: 'Invitado ' + nInv, activo: true, invitado: true, pistaActual: null, foto: null });
+      destino.apuntados.push(nuevoId);
+      return est;
+    });
+  };
+
   document.getElementById('btnAnadirJugador').onclick = async () => {
     const nombre = document.getElementById('nombreNuevoJugador').value.trim();
     const avisoEl = document.getElementById('avisoNuevoJugador');
@@ -1684,6 +1702,8 @@ async function realizarSorteo(){
   // quien no tiene historial va al final, en el orden en que se apuntó.
   const jugadoresPorId = Object.fromEntries(estado.jugadores.map(j => [j.id, j]));
   const ordenados = apuntados.slice().sort((idA, idB) => {
+    const gA = !!(jugadoresPorId[idA] && jugadoresPorId[idA].invitado), gB = !!(jugadoresPorId[idB] && jugadoresPorId[idB].invitado);
+    if (gA !== gB) return gA ? 1 : -1; // los invitados siempre a la última pista
     const pa = jugadoresPorId[idA]?.pistaActual;
     const pb = jugadoresPorId[idB]?.pistaActual;
     if (pa == null && pb == null) return 0;
@@ -1697,7 +1717,9 @@ async function realizarSorteo(){
   for (let i = 0; i < ordenados.length; i += 4){
     const grupo = ordenados.slice(i, i + 4);
     if (grupo.length < 4) break; // sobrantes sin pista completa se quedan sin jugar esta semana
-    const mezclado = mezclar(grupo);
+    let mezclado = mezclar(grupo);
+    const invG = grupo.filter(id => jugadoresPorId[id] && jugadoresPorId[id].invitado);
+    if (invG.length === 2){ mezclado = [...mezclar(grupo.filter(id => !invG.includes(id))), ...invG]; } // los 2 invitados juntos contra la otra pareja
     pistas.push({
       numero: numeroPista,
       parejaA: [mezclado[0], mezclado[1]],
