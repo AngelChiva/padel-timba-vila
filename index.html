@@ -844,9 +844,15 @@ function renderSelectorTemporada(){
   sel.onchange = () => { temporadaVista = sel.value === 'actual' ? 'actual' : Number(sel.value); renderLiga(); };
 }
 
+function estrellasTxt(id, max){
+  const n = (estado.palmares || []).filter(c => c.jugadorId === id).length;
+  if (!n) return '';
+  return ' ' + (n <= max ? '⭐'.repeat(n) : '⭐×' + n);
+}
+
 function bloqueGrandes(lista, desde){
   if (!lista.length) return '';
-  return '<div style="display:flex;gap:12px;justify-content:center;margin:14px 0;">' + lista.map((f, i) => '<div style="flex:1 1 0;max-width:46%;text-align:center;">' + avatarHtml(f.id, 104) + '<div style="font-weight:700;margin-top:6px;">' + (desde + i) + 'º · ' + f.nombre + '</div><div class="muted">' + f.pts + ' pts</div></div>').join('') + '</div>';
+  return '<div style="display:flex;gap:12px;justify-content:center;margin:14px 0;">' + lista.map((f, i) => '<div style="flex:1 1 0;max-width:46%;text-align:center;">' + avatarHtml(f.id, 104) + '<div style="font-weight:700;margin-top:6px;">' + (desde + i) + 'º · ' + f.nombre + estrellasTxt(f.id, 5) + '</div><div class="muted">' + f.pts + ' pts</div></div>').join('') + '</div>';
 }
 
 function renderLiga(){
@@ -908,7 +914,7 @@ function renderLiga(){
   const resto = filas;
 
   document.getElementById('ligaPodio').innerHTML =
-    bloquePodio(top3) +
+    bloquePodio(top3.map(f => Object.assign({}, f, { nombre: f.nombre + estrellasTxt(f.id, 2) }))) +
     bloqueGrandes(cuartoQuinto, 4);
 
   if (!resto.length){
@@ -919,7 +925,7 @@ function renderLiga(){
     document.getElementById('tablaLigaResto').innerHTML = resto.map((f, i) => `
       <tr>
         <td>${i + 1}</td>
-        <td><span class="con-avatar">${avatarHtml(f.id, 26)}<span>${f.nombre}</span></span></td>
+        <td><span class="con-avatar">${avatarHtml(f.id, 26)}<span>${f.nombre}${estrellasTxt(f.id, 5)}</span></span></td>
         <td><strong>${f.pts}</strong></td>
         <td class="muted">${f.jugadas}</td>
         ${[1, 2, 3, 4].map(p => '<td>' + (f.cuentas[p] || 0) + '</td>').join('')}
@@ -1566,6 +1572,15 @@ function renderPanelAdmin(){
     </div>
 
     <div class="card">
+      <h3>Palmarés (campeonatos)</h3>
+      <p class="muted">Cada liga ganada da una estrella junto al nombre del jugador.</p>
+      <div id="listaPalmares"></div>
+      <div class="campo"><label>Campeón</label><select id="palmaresJugador"></select></div>
+      <div class="campo"><label>Liga</label><input type="text" id="palmaresLiga" placeholder="Ej. Clausura 2026"></div>
+      <button class="secundario" id="btnAnadirPalmares">Añadir campeonato</button>
+    </div>
+
+    <div class="card">
       <h3>Semanas sin jornada (festivos)</h3>
       <p class="muted">Fechas en las que no se juega. La app las salta al calcular la próxima jornada.</p>
       <div id="listaFestivos"></div>
@@ -1697,6 +1712,16 @@ function renderPanelAdmin(){
     });
     if (ok) mostrarAviso('Horario guardado.', 'ok');
   };
+
+  (function(){
+    const cont = document.getElementById('listaPalmares');
+    const pal = estado.palmares || [];
+    cont.innerHTML = pal.length ? pal.map(c => '<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0;"><span>⭐ ' + nombreJugador(c.jugadorId) + ' · ' + c.liga + '</span><button class="secundario pequeno" data-quitar-palmares="' + c.id + '">Quitar</button></div>').join('') : '<p class="muted">Todavía no hay campeones.</p>';
+    cont.querySelectorAll('[data-quitar-palmares]').forEach(b => { b.onclick = () => guardarEstado(est => { est.palmares = (est.palmares || []).filter(x => x.id !== b.dataset.quitarPalmares); return est; }); });
+    const sel = document.getElementById('palmaresJugador');
+    sel.innerHTML = estado.jugadores.filter(j => !j.invitado).slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(j => '<option value="' + j.id + '">' + j.nombre + '</option>').join('');
+    document.getElementById('btnAnadirPalmares').onclick = () => { const liga = document.getElementById('palmaresLiga').value.trim(); if (!liga) return; const jid = sel.value; guardarEstado(est => { est.palmares = est.palmares || []; est.palmares.push({ id: 'c' + Date.now(), liga: liga, jugadorId: jid }); return est; }); };
+  })();
 
   (function(){
     const cont = document.getElementById('listaFestivos');
