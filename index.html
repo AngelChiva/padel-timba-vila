@@ -534,8 +534,11 @@ function proximaFechaPorDefecto(diaSemana, horaTexto){
   const dias = ['domingo','lunes','martes','miercoles','miércoles','jueves','viernes','sabado','sábado'];
   const idxObjetivo = { domingo:0, lunes:1, martes:2, miercoles:3, 'miércoles':3, jueves:4, viernes:5, sabado:6, 'sábado':6 }[normalizar(diaSemana)];
   const hoy = new Date();
-  const dif = (idxObjetivo - hoy.getDay() + 7) % 7 || 7;
+  const dif = (idxObjetivo - hoy.getDay() + 7) % 7; // si hoy es el día de juego, la fecha es HOY
   const objetivo = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + dif);
+  const festivosSalto = (typeof estado !== 'undefined' && estado && estado.festivos) || [];
+  const fmtF = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  while (festivosSalto.includes(fmtF(objetivo))) objetivo.setDate(objetivo.getDate() + 7);
   const yyyy = objetivo.getFullYear();
   const mm = String(objetivo.getMonth()+1).padStart(2,'0');
   const dd = String(objetivo.getDate()).padStart(2,'0');
@@ -554,6 +557,9 @@ function fechaSiguienteEsperada(){
   const [y, m, d] = ultima.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   dt.setDate(dt.getDate() + 7);
+  const festivosSalto = (estado && estado.festivos) || [];
+  const fmtF = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  while (festivosSalto.includes(fmtF(dt))) dt.setDate(dt.getDate() + 7);
   const yyyy = dt.getFullYear();
   const mm = String(dt.getMonth() + 1).padStart(2, '0');
   const dd = String(dt.getDate()).padStart(2, '0');
@@ -1336,7 +1342,7 @@ async function cerrarJornada(){
   if (jor.fecha && esperada && jor.fecha !== esperada){
     if (!confirm(
       `Ojo: si se juega cada semana sin falta, esta jornada tendría que ser el ${formatearFecha(esperada)}, y la fecha puesta es ${fechaLegible}. ` +
-      `¿Seguro que ${fechaLegible} es la fecha correcta de HOY? (si esta semana se cambia de día o no se jugó la anterior, confirma igualmente)`
+      `¿Seguro que ${fechaLegible} es la fecha correcta de HOY? (si esta semana se cambia de día o no se jugó la anterior, confirma igualmente). Si la fecha NO es correcta, pulsa Cancelar y cámbiala en Admin > Fecha de la próxima jornada.`
     )) return;
   }
 
@@ -1500,6 +1506,14 @@ function renderPanelAdmin(){
     </div>
 
     <div class="card">
+      <h3>Semanas sin jornada (festivos)</h3>
+      <p class="muted">Fechas en las que no se juega. La app las salta al calcular la próxima jornada.</p>
+      <div id="listaFestivos"></div>
+      <div class="campo"><label>Fecha sin jornada</label><input type="date" id="fechaFestivo"></div>
+      <button class="secundario" id="btnAnadirFestivo">Marcar sin jornada</button>
+    </div>
+
+    <div class="card">
       <h3>Fecha de la próxima jornada</h3>
       ${(() => {
         const esperada = fechaSiguienteEsperada();
@@ -1622,6 +1636,14 @@ function renderPanelAdmin(){
     });
     if (ok) mostrarAviso('Horario guardado.', 'ok');
   };
+
+  (function(){
+    const cont = document.getElementById('listaFestivos');
+    const fest = (estado.festivos || []).slice().sort();
+    cont.innerHTML = fest.length ? fest.map(f => '<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0;"><span>' + formatearFecha(f) + '</span><button class="secundario pequeno" data-quitar-festivo="' + f + '">Quitar</button></div>').join('') : '<p class="muted">Ninguna semana marcada.</p>';
+    cont.querySelectorAll('[data-quitar-festivo]').forEach(b => { b.onclick = () => guardarEstado(est => { est.festivos = (est.festivos || []).filter(x => x !== b.dataset.quitarFestivo); return est; }); });
+    document.getElementById('btnAnadirFestivo').onclick = () => { const v = document.getElementById('fechaFestivo').value; if (!v) return; guardarEstado(est => { est.festivos = est.festivos || []; if (!est.festivos.includes(v)) est.festivos.push(v); return est; }); };
+  })();
 
   document.getElementById('btnAnadirInvitado').onclick = async () => {
     await guardarEstado(est => {
