@@ -266,9 +266,10 @@
       <p class="muted" id="ligaResumen"></p>
       <div id="ligaPodio"></div>
       <table id="wrapTablaLigaResto">
-        <thead><tr><th>#</th><th>Jugador</th><th>Pts</th><th>Jorn.</th></tr></thead>
+        <thead><tr><th>#</th><th>Jugador</th><th>Pts</th><th>Jorn.</th><th>1ª</th><th>2ª</th><th>3ª</th><th>4ª</th></tr></thead>
         <tbody id="tablaLigaResto"></tbody>
       </table>
+      <p class="muted" style="font-size:12px;margin-top:8px;">1ª, 2ª, 3ª, 4ª: veces que se ha acabado la jornada en esa pista. Si hay empate a puntos, queda por encima quien más veces ha acabado en la 1ª; si sigue el empate, en la 2ª, luego en la 3ª.</p>
     </div>
   </section>
 
@@ -843,6 +844,11 @@ function renderSelectorTemporada(){
   sel.onchange = () => { temporadaVista = sel.value === 'actual' ? 'actual' : Number(sel.value); renderLiga(); };
 }
 
+function bloqueGrandes(lista, desde){
+  if (!lista.length) return '';
+  return '<div style="display:flex;gap:12px;justify-content:center;margin:14px 0;">' + lista.map((f, i) => '<div style="flex:1 1 0;max-width:46%;text-align:center;">' + avatarHtml(f.id, 104) + '<div style="font-weight:700;margin-top:6px;">' + (desde + i) + 'º · ' + f.nombre + '</div><div class="muted">' + f.pts + ' pts</div></div>').join('') + '</div>';
+}
+
 function renderLiga(){
   renderSelectorTemporada();
 
@@ -882,17 +888,28 @@ function renderLiga(){
     return;
   }
 
+  // contar cuántas veces ha acabado cada uno en cada pista (solo jornadas jugadas)
+  filas.forEach(f => { f.cuentas = {}; });
+  historialVisto.forEach(jor => {
+    Object.entries(jor.resultados || {}).forEach(([id, p]) => {
+      const f = filas.find(x => x.id === id);
+      if (f && jor.puntos && jor.puntos[id] !== undefined) f.cuentas[p] = (f.cuentas[p] || 0) + 1;
+    });
+  });
+  // orden: puntos; empate -> más veces en la pista 1, luego en la 2, luego en la 3...; último recurso, alfabético
+  filas.sort((a, b) => {
+    if (b.pts !== a.pts) return b.pts - a.pts;
+    for (let p = 1; p <= 6; p++){ const d = (b.cuentas[p] || 0) - (a.cuentas[p] || 0); if (d) return d; }
+    return a.nombre.localeCompare(b.nombre);
+  });
+
   const top3 = filas.slice(0, 3);
-  const grupo46 = filas.slice(3, 6);
-  const grupo79 = filas.slice(6, 9);
-  const grupo1012 = filas.slice(9, 12);
-  const resto = filas.slice(12);
+  const cuartoQuinto = filas.slice(3, 5);
+  const resto = filas;
 
   document.getElementById('ligaPodio').innerHTML =
     bloquePodio(top3) +
-    bloqueFilaResto(grupo46, 'grupo-46', 4) +
-    bloqueFilaResto(grupo79, 'grupo-79', 7) +
-    bloqueFilaResto(grupo1012, 'grupo-1012', 10);
+    bloqueGrandes(cuartoQuinto, 4);
 
   if (!resto.length){
     wrapTabla.style.display = 'none';
@@ -901,10 +918,11 @@ function renderLiga(){
     wrapTabla.style.display = '';
     document.getElementById('tablaLigaResto').innerHTML = resto.map((f, i) => `
       <tr>
-        <td>${i + 13}</td>
+        <td>${i + 1}</td>
         <td><span class="con-avatar">${avatarHtml(f.id, 26)}<span>${f.nombre}</span></span></td>
         <td><strong>${f.pts}</strong></td>
         <td class="muted">${f.jugadas}</td>
+        ${[1, 2, 3, 4].map(p => '<td>' + (f.cuentas[p] || 0) + '</td>').join('')}
       </tr>
     `).join('');
   }
