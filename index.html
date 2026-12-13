@@ -290,6 +290,10 @@
       <div id="pistasSorteo"></div>
     </div>
     <div class="card">
+      <h3>Calendario</h3>
+      <div id="calendarioJornadas"></div>
+    </div>
+    <div class="card">
       <h3>Historial de jornadas</h3>
       <div id="historialJornadas"></div>
     </div>
@@ -940,7 +944,45 @@ function renderGruposDeCuatro(ids, numPistas){
   }).join('');
 }
 
+function renderCalendario(){
+  const cont = document.getElementById('calendarioJornadas');
+  if (!cont) return;
+  const cal = estado.calendario;
+  if (!cal || !cal.ligas || !cal.ligas.length){ cont.innerHTML = '<p class="muted">Sin calendario configurado.</p>'; return; }
+  const festivos = estado.festivos || [];
+  const motivos = cal.motivos || {};
+  const jugadas = new Set((estado.historial || []).map(h => h.fecha));
+  const fmt = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  const parse = s => { const p = s.split('-').map(Number); return new Date(p[0], p[1]-1, p[2]); };
+  let proximaMarcada = false;
+  cont.innerHTML = cal.ligas.map(liga => {
+    const filas = [];
+    let n = 0;
+    for (let d = parse(liga.inicio); fmt(d) <= liga.fin; d.setDate(d.getDate() + 7)){
+      const f = fmt(d);
+      if (!jugadas.has(f) && festivos.includes(f)){ filas.push({ f: f, tipo: 'sin' }); continue; }
+      n++;
+      let tipo = jugadas.has(f) ? 'jugada' : 'pendiente';
+      if (tipo === 'pendiente' && !proximaMarcada){ tipo = 'proxima'; proximaMarcada = true; }
+      filas.push({ f: f, tipo: tipo, n: n });
+    }
+    const total = filas.filter(x => x.tipo !== 'sin').length;
+    const hechas = filas.filter(x => x.tipo === 'jugada').length;
+    const abierta = filas.some(x => x.tipo === 'proxima');
+    const html = filas.map(x => {
+      let txt, est = '';
+      if (x.tipo === 'sin'){ txt = '🚫 Sin jornada' + (motivos[x.f] ? ' · ' + motivos[x.f] : ''); est = 'opacity:.75;'; }
+      else if (x.tipo === 'jugada'){ txt = '✓ Jornada ' + x.n; est = 'opacity:.6;'; }
+      else if (x.tipo === 'proxima'){ txt = '🎾 Jornada ' + x.n + ' · próxima'; est = 'font-weight:700;'; }
+      else { txt = 'Jornada ' + x.n; }
+      return '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.25);' + est + '"><span>' + formatearFecha(x.f) + '</span><span>' + txt + '</span></div>';
+    }).join('');
+    return '<details class="grupo-collapse"' + (abierta ? ' open' : '') + '><summary><strong>' + liga.nombre + '</strong> — ' + hechas + ' de ' + total + ' jugadas (hasta el ' + formatearFecha(liga.fin) + ')</summary>' + (liga.nota ? '<p class="muted" style="margin:6px 0;">' + liga.nota + '</p>' : '') + html + '</details>';
+  }).join('');
+}
+
 function renderJornadas(){
+  try { renderCalendario(); } catch (e) { console.error(e); }
   const jor = estado.jornadaActual;
   if (!estado.proximaJornada) estado.proximaJornada = { apuntados: [] };
 
@@ -1510,6 +1552,7 @@ function renderPanelAdmin(){
       <p class="muted">Fechas en las que no se juega. La app las salta al calcular la próxima jornada.</p>
       <div id="listaFestivos"></div>
       <div class="campo"><label>Fecha sin jornada</label><input type="date" id="fechaFestivo"></div>
+      <div class="campo"><label>Motivo (opcional)</label><input type="text" id="motivoFestivo" placeholder="Ej. Navidad"></div>
       <button class="secundario" id="btnAnadirFestivo">Marcar sin jornada</button>
     </div>
 
@@ -1642,7 +1685,7 @@ function renderPanelAdmin(){
     const fest = (estado.festivos || []).slice().sort();
     cont.innerHTML = fest.length ? fest.map(f => '<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0;"><span>' + formatearFecha(f) + '</span><button class="secundario pequeno" data-quitar-festivo="' + f + '">Quitar</button></div>').join('') : '<p class="muted">Ninguna semana marcada.</p>';
     cont.querySelectorAll('[data-quitar-festivo]').forEach(b => { b.onclick = () => guardarEstado(est => { est.festivos = (est.festivos || []).filter(x => x !== b.dataset.quitarFestivo); return est; }); });
-    document.getElementById('btnAnadirFestivo').onclick = () => { const v = document.getElementById('fechaFestivo').value; if (!v) return; guardarEstado(est => { est.festivos = est.festivos || []; if (!est.festivos.includes(v)) est.festivos.push(v); return est; }); };
+    document.getElementById('btnAnadirFestivo').onclick = () => { const v = document.getElementById('fechaFestivo').value; if (!v) return; guardarEstado(est => { est.festivos = est.festivos || []; if (!est.festivos.includes(v)) est.festivos.push(v); const mot = document.getElementById('motivoFestivo').value.trim(); if (mot){ est.calendario = est.calendario || { ligas: [], motivos: {} }; est.calendario.motivos = est.calendario.motivos || {}; est.calendario.motivos[v] = mot; } return est; }); };
   })();
 
   document.getElementById('btnAnadirInvitado').onclick = async () => {
