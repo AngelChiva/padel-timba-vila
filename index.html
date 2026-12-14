@@ -244,6 +244,7 @@
     background:rgba(0,0,0,.5);border-radius:8px;padding:1px 5px;
   }
   #tablaLigaResto tr td:first-child{width:28px;}
+.est{background:linear-gradient(180deg,#fff6b0 0%,#ffd633 30%,#e5a50a 65%,#a86f00 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;font-size:1.2em;letter-spacing:1px;filter:drop-shadow(0 1px 0 rgba(110,70,0,.55));white-space:nowrap}
 </style>
 </head>
 <body>
@@ -847,7 +848,7 @@ function renderSelectorTemporada(){
 function estrellasTxt(id, max){
   const n = (estado.palmares || []).filter(c => c.jugadorId === id).length;
   if (!n) return '';
-  return ' ' + (n <= max ? '⭐'.repeat(n) : '⭐×' + n);
+  return ' <span class="est">' + (n <= max ? '★'.repeat(n) : '★×' + n) + '</span>';
 }
 
 function bloqueGrandes(lista, desde){
